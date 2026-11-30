@@ -11,7 +11,8 @@
  *          ../../Nf_Tx_Core/cmake-build-debug/libNF_Tx_Core.so,
  *          ../Nf_Tx_Core/cmake-build-debug/libNF_Tx_Core.so, ./libNF_Tx_Core.so }
  *      csv-file   the transaction file (e.g. a BlockPit export)
- *      mode       0=CDC 1=Card 2=Default 3=Custom 4=Kraken 5=BlockPit 6=CurveCard (default: 5)
+ *      mode       0=CDC 1=Card 2=Default 3=Custom 4=Kraken 5=BlockPit 6=CurveCard, or "auto"
+ *                 (default: auto = the core's detectMode, BlockPit when undecided)
  *      out-file   series output file (default: wallet_series.txt)
  *      date       optional YYYY-MM-DD: instead of the full series, write a
  *                 per-symbol snapshot ("CUR;BALANCE;BONUS" with the last
@@ -79,7 +80,8 @@ namespace
                   << std::endl
                   << "  so-path    optional; auto-detected by default (../../Nf_Tx_Core/,\n                     ../Nf_Tx_Core/ and ./ build dirs, first existing wins)" << std::endl
                   << "  csv-file   the transaction file (e.g. a BlockPit export)" << std::endl
-                  << "  mode       0=CDC 1=Card 2=Default 3=Custom 4=Kraken 5=BlockPit 6=CurveCard (default: 5)" << std::endl
+                  << "  mode       0=CDC 1=Card 2=Default 3=Custom 4=Kraken 5=BlockPit 6=CurveCard, or auto" << std::endl
+                  << "             (default: auto = detected from the file, BlockPit when undecided)" << std::endl
                   << "  out-file   series output file (default: wallet_series.txt)" << std::endl
                   << "  date       optional YYYY-MM-DD: per-symbol snapshot \"CUR;BALANCE;BONUS\""
                        " with the last series day at/before that date" << std::endl
@@ -161,11 +163,21 @@ namespace
         // two repos must stay in lockstep.
         auto getDailyWalletSeries = reinterpret_cast<std::vector<std::string> (*)()>(
             dlsym(handle, "getDailyWalletSeries"));
-        if (!initWithData || !getDailyWalletSeries)
+        // Plain C name, same lockstep rule: the file content picks the mode.
+        auto detectMode = reinterpret_cast<int (*)(const std::vector<std::string> &)>(
+            dlsym(handle, "detectMode"));
+        if (!initWithData || !getDailyWalletSeries || !detectMode)
         {
-            std::cerr << "ERROR: core symbols missing (initWithData / getDailyWalletSeries). "
+            std::cerr << "ERROR: core symbols missing (initWithData / getDailyWalletSeries / detectMode). "
                          "Is this the current Nf_Tx_Core build?" << std::endl;
             return 1;
+        }
+        if (mode < 0)
+        {
+            const int detected = detectMode(lines);
+            mode = detected >= 0 ? detected : 5;
+            std::cout << "auto mode: " << (detected >= 0 ? "detected " : "undecided, BlockPit ")
+                      << mode << std::endl;
         }
 
         // NOTE: the core's FileLog always echoes to std::cout (no exported
@@ -675,10 +687,10 @@ int main(int argc, char** argv)
     }
 
     const std::string csvFile = rest[0];
-    int mode = 5;                     // BlockPit (the app's main import path)
+    int mode = -1;                    // auto: detected from the file
     std::string outFile = "wallet_series.txt";
     std::string date;
-    if (rest.size() > 1) {
+    if (rest.size() > 1 && rest[1] != "auto") {
         mode = std::atoi(rest[1].c_str());
         if (mode < 0 || mode > 6) {
             std::cerr << "mode must be 0-6 (got " << mode << ")" << std::endl;
