@@ -56,12 +56,12 @@ enable_testing()
 #
 # The card fixture legitimately yields an EMPTY series (card = spending
 # only, no held assets - the app's card scope shows 0 EUR assets), so it
-# asserts the parse, not a non-empty series. The money fixtures must
+# asserts that rows were parsed ("init: OK" alone also passes with none). The money fixtures must
 # produce a non-empty one (that is where #44-class regressions - parse
 # OK but wrong/empty series data - surface).
 set(NF_TX_CORE_TEST_FIXTURES
     "cdc_crypto.csv|0|wrote [1-9][0-9]* line"
-    "cdc_card.csv|1|init: OK"
+    "cdc_card.csv|1|Parsed [1-9][0-9]* transactions"
     "kraken_trades.csv|4|wrote [1-9][0-9]* line"
     "blockpit_export.csv|5|wrote [1-9][0-9]* line")
 
