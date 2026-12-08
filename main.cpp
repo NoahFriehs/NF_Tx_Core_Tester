@@ -182,8 +182,9 @@ namespace
 
         // NOTE: the core's FileLog always echoes to std::cout (no exported
         // switch), so the console shows its parsing log; the series FILE
-        // below is clean.
-        bool ok = initWithData(lines, mode, "wallet_dump_core.log", 5000);
+        // below is clean. No parse budget: the dump is ground truth, a
+        // budget cut would silently drop rows from it.
+        bool ok = initWithData(lines, mode, "wallet_dump_core.log", 0);
         std::cout << "mode: " << mode << " (" << (mode == 5 ? "BlockPit" : "other")
                   << ")" << std::endl;
         std::cout << "init: " << (ok ? "OK" : "FAILED") << std::endl;
@@ -236,7 +237,7 @@ namespace
             // card getters mirror the app's is-card switch.
             auto getWalletsAsStrings = reinterpret_cast<std::vector<std::string> (*)()>(dlsym(handle, "getWalletsAsStrings"));
             auto getTransactionsAsStrings = reinterpret_cast<std::vector<std::string> (*)()>(dlsym(handle, "getTransactionsAsStrings"));
-            if (mode == 1)
+            if (mode == 1 || mode == 6)   // Card, CurveCard
             {
                 getWalletsAsStrings = reinterpret_cast<std::vector<std::string> (*)()>(dlsym(handle, "getCardWalletsAsStrings"));
                 getTransactionsAsStrings = reinterpret_cast<std::vector<std::string> (*)()>(dlsym(handle, "getCardTransactionsAsStrings"));
@@ -398,10 +399,9 @@ namespace
         // Print a summary header
         std::cout << "\n========================================" << std::endl;
         std::cout << "  Loading: " << filename << std::endl;
-        std::cout << "  Mode: " << (mode + 1) << " (" << (isCrypto ? "Crypto" : "Card") << ")" << std::endl;
+        mode--;   // menu number -> the core's Mode ordinal
+        std::cout << "  Mode: " << mode << " (" << (isCrypto ? "Crypto" : "Card") << ")" << std::endl;
         std::cout << "========================================\n" << std::endl;
-
-        mode--;
 
         std::vector<std::string> data;
 
@@ -425,11 +425,12 @@ namespace
         std::string savePath = std::filesystem::current_path().string() + "/save/";
 
 
-        auto isOk = initWithData(data, mode, logFilePath, 5000);
+        auto isOk = initWithData(data, mode, logFilePath, 0);
 
         std::cout << "isOk: " << isOk << std::endl;
 
-        auto init = loadSymbol<bool (*)(std::string, std::string)>(libHandle, "init");
+        // Every pointer type mirrors the core's library.h declaration exactly.
+        auto init = loadSymbol<bool (*)(const std::string &, const std::string &)>(libHandle, "init");
 
         auto isOk2 = init(logFilePath, savePath);
 
@@ -445,7 +446,7 @@ namespace
 
         //load all symbols
 
-        auto setPrice = loadSymbol<void (*)(std::vector<double>)>(libHandle, "setPrice");
+        auto setPrice = loadSymbol<void (*)(const std::vector<double> &)>(libHandle, "setPrice");
         auto getTotalMoneySpent = loadSymbol<double (*)()>(libHandle, isCrypto ? "getTotalMoneySpent" : "getTotalMoneySpentCard");
         auto getTotalValueOfAssets = loadSymbol<double (*)()>(libHandle, isCrypto ? "getTotalValueOfAssets" : "getTotalValueOfAssetsCard");
         auto getTotalBonus = loadSymbol<double (*)()>(libHandle, isCrypto ? "getTotalBonus" : "getTotalBonusCard");
@@ -459,13 +460,13 @@ namespace
         auto getTransactionsAsStrings = loadSymbol<std::vector<std::string> (*)()>(libHandle, "getTransactionsAsStrings");
         if (!isCrypto) getTransactionsAsStrings = loadSymbol<std::vector<std::string> (*)()>(libHandle, "getCardTransactionsAsStrings");
         auto getWalletAsString = loadSymbol<std::string (*)(int)>(libHandle, "getWalletAsString");
-        auto save = loadSymbol<void (*)(std::string)>(libHandle, "save");
-        auto loadData = loadSymbol<void (*)(std::string)>(libHandle, "loadData");
+        auto save = loadSymbol<bool (*)(const std::string &)>(libHandle, "save");
+        auto loadData = loadSymbol<void (*)(const std::string &)>(libHandle, "loadData");
         auto calculateBalances = loadSymbol<void (*)()>(libHandle, "calculateBalances");
-        auto setWalletData = loadSymbol<void (*)(std::vector<std::string>)>(libHandle, "setWalletData");
-        auto setCardWalletData = loadSymbol<void (*)(std::vector<std::string>)>(libHandle, "setCardWalletData");
-        auto setTransactionData = loadSymbol<void (*)(std::vector<std::string>)>(libHandle, "setTransactionData");
-        auto setCardTransactionData = loadSymbol<void (*)(std::vector<std::string>)>(libHandle, "setCardTransactionData");
+        auto setWalletData = loadSymbol<void (*)(const std::vector<std::string> &)>(libHandle, "setWalletData");
+        auto setCardWalletData = loadSymbol<void (*)(const std::vector<std::string> &)>(libHandle, "setCardWalletData");
+        auto setTransactionData = loadSymbol<void (*)(const std::vector<std::string> &)>(libHandle, "setTransactionData");
+        auto setCardTransactionData = loadSymbol<void (*)(const std::vector<std::string> &)>(libHandle, "setCardTransactionData");
         auto clearAll = loadSymbol<void (*)()>(libHandle, "clearAll");
 
 
@@ -556,10 +557,10 @@ namespace
         //measure time
         auto start = std::chrono::high_resolution_clock::now();
 
-        save(savePath);
+        const bool saved = save(savePath);
 
         auto end = std::chrono::high_resolution_clock::now();
-        std::cout << "Done" << std::endl;
+        std::cout << (saved ? "Done" : "Save FAILED") << std::endl;
 
         std::cout << "Saving took: " << std::chrono::duration_cast<std::chrono::milliseconds>(end - start).count() << "ms" << std::endl;
 
