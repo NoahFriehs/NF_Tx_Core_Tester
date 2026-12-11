@@ -11,7 +11,8 @@
  *          ../../Nf_Tx_Core/cmake-build-debug/libNF_Tx_Core.so,
  *          ../Nf_Tx_Core/cmake-build-debug/libNF_Tx_Core.so, ./libNF_Tx_Core.so }
  *      csv-file   the transaction file (e.g. a BlockPit export)
- *      mode       0=CDC 1=Card 2=Default 3=Custom 4=Kraken 5=BlockPit 6=CurveCard, or "auto"
+ *      mode       0=CDC 1=Card 2=Default 3=Custom 4=Kraken 5=BlockPit 6=CurveCard
+ *                 7=OwnExport 8=TradeRepublic 9=Flatex, or "auto"
  *                 (default: auto = the core's detectMode, BlockPit when undecided)
  *      out-file   series output file (default: wallet_series.txt)
  *      date       optional YYYY-MM-DD: instead of the full series, write a
@@ -41,6 +42,8 @@
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
+#include <cctype>
+#include <algorithm>
 #include <fstream>
 #include <iostream>
 #include <map>
@@ -50,6 +53,9 @@
 #include "LibLoader.h"
 #include "StaticPrices.h"
 #include "AssetValue.h"
+
+//! The core's last Mode ordinal (Enums.h: ... TradeRepublic = 8, Flatex = 9).
+constexpr int kLastMode = 9;
 
 namespace
 {
@@ -80,7 +86,8 @@ namespace
                   << std::endl
                   << "  so-path    optional; auto-detected by default (../../Nf_Tx_Core/,\n                     ../Nf_Tx_Core/ and ./ build dirs, first existing wins)" << std::endl
                   << "  csv-file   the transaction file (e.g. a BlockPit export)" << std::endl
-                  << "  mode       0=CDC 1=Card 2=Default 3=Custom 4=Kraken 5=BlockPit 6=CurveCard, or auto" << std::endl
+                  << "  mode       0=CDC 1=Card 2=Default 3=Custom 4=Kraken 5=BlockPit 6=CurveCard 7=OwnExport\n"
+                     "             8=TradeRepublic 9=Flatex, or auto" << std::endl
                   << "             (default: auto = detected from the file, BlockPit when undecided)" << std::endl
                   << "  out-file   series output file (default: wallet_series.txt)" << std::endl
                   << "  date       optional YYYY-MM-DD: per-symbol snapshot \"CUR;BALANCE;BONUS\""
@@ -133,6 +140,8 @@ namespace
         {
             return 1;
         }
+        // The first existing candidate wins: say which one, a stale build dir is easy to pick up.
+        std::cout << "core: " << std::filesystem::absolute(soPath).string() << std::endl;
 
         std::ifstream file(csvFile);
         if (!file)
@@ -692,9 +701,13 @@ int main(int argc, char** argv)
     std::string outFile = "wallet_series.txt";
     std::string date;
     if (rest.size() > 1 && rest[1] != "auto") {
-        mode = std::atoi(rest[1].c_str());
-        if (mode < 0 || mode > 6) {
-            std::cerr << "mode must be 0-6 (got " << mode << ")" << std::endl;
+        // Digits only: atoi read a typo ("x", "5a") as CDC / BlockPit.
+        const std::string &m = rest[1];
+        const bool digits = !m.empty() && m.size() <= 2 &&
+                            std::all_of(m.begin(), m.end(), [](unsigned char c) { return std::isdigit(c) != 0; });
+        mode = digits ? std::stoi(m) : -1;
+        if (mode < 0 || mode > kLastMode) {
+            std::cerr << "mode must be 0-" << kLastMode << " or auto (got \"" << m << "\")" << std::endl;
             printUsage(argv[0]);
             return 1;
         }

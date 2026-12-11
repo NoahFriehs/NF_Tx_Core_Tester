@@ -46,7 +46,7 @@ NF_Tx_Core_Tester [path/to/libNF_Tx_Core.so] <csv-file> [mode] [out-file] [date]
   `../Nf_Tx_Core/cmake-build-debug/…` (the standard sibling checkout),
   `./libNF_Tx_Core.so` — and the first that exists wins
 - `csv-file` — the transaction file (e.g. a BlockPit export)
-- `mode` — `0=CDC 1=Card 2=Default 3=Custom 4=Kraken 5=BlockPit 6=CurveCard` (default 5)
+- `mode` — `0=CDC 1=Card 2=Default 3=Custom 4=Kraken 5=BlockPit 6=CurveCard 7=OwnExport 8=TradeRepublic 9=Flatex` or `auto` (default `auto`: the core's detectMode, BlockPit when undecided); anything else is refused
 - `out-file` — default `wallet_series.txt`
 - `date` — optional `YYYY-MM-DD`: writes a per-symbol snapshot
   (`CUR;BALANCE;BONUS`, last series day at/before that date) instead of the
@@ -81,7 +81,7 @@ card), **4=Default, 5=Kraken, 6=BlockPit**.
 `ctest --test-dir cmake-build-debug` runs the **core's committed fixtures**
 (`${NF_TX_CORE_DIR}/Tests/fixtures/`) through the argv CLI in no-price
 modes (`cdc_crypto`→0, `cdc_card`→1, `kraken_trades`→4,
-`blockpit_export`→5 — offline; the CI network path is a 429 minefield, so
+`blockpit_export`→5, plus `cdc_crypto` in `auto` mode and a refused mode typo — offline, each in its own working directory, error lines fail a test even when its pass pattern matched; the CI network path is a 429 minefield, so
 price modes stay out of ctest). Every test asserts the parse succeeded; the
 three asset fixtures additionally assert a non-empty series (the #44-class
 regression — parse OK, wrong/empty series — fails there), while

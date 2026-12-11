@@ -75,7 +75,26 @@ foreach(entry IN LISTS NF_TX_CORE_TEST_FIXTURES)
              COMMAND NF_Tx_Core_Tester "${NF_TX_CORE_SO}"
                      "${NF_TX_CORE_DIR}/Tests/fixtures/${fixture}"
                      "${mode}" "${CMAKE_CURRENT_BINARY_DIR}/ctest_${base}_series.txt")
+    # A pass regex makes CTest ignore the exit code: the error lines fail it
+    # explicitly. Each test in its own directory (the core log is per cwd).
+    file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/ctest_${base}")
     set_tests_properties("fixture_${base}_mode${mode}" PROPERTIES
-        WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}"
-        PASS_REGULAR_EXPRESSION "${pass_regex}")
+        WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/ctest_${base}"
+        PASS_REGULAR_EXPRESSION "${pass_regex}"
+        FAIL_REGULAR_EXPRESSION "ERROR|init: FAILED")
 endforeach()
+
+# The auto path (the core's detectMode) and the mode check.
+file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/ctest_auto")
+add_test(NAME fixture_cdc_crypto_auto
+         COMMAND NF_Tx_Core_Tester "${NF_TX_CORE_SO}" "${NF_TX_CORE_DIR}/Tests/fixtures/cdc_crypto.csv"
+                 auto "${CMAKE_CURRENT_BINARY_DIR}/ctest_auto_series.txt")
+set_tests_properties(fixture_cdc_crypto_auto PROPERTIES
+    WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/ctest_auto"
+    PASS_REGULAR_EXPRESSION "auto mode: detected.*wrote [1-9][0-9]* line"
+    FAIL_REGULAR_EXPRESSION "ERROR")
+add_test(NAME mode_typo_refused
+         COMMAND NF_Tx_Core_Tester "${NF_TX_CORE_SO}" "${NF_TX_CORE_DIR}/Tests/fixtures/cdc_crypto.csv" 5a)
+set_tests_properties(mode_typo_refused PROPERTIES
+    WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/ctest_auto"
+    PASS_REGULAR_EXPRESSION "mode must be 0-9 or auto")
